@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fff8ec">
+  <title>国府町グルメマップ</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #29343b;
+      --muted: #718087;
+      --coral: #ff735e;
+      --coral-dark: #e65b49;
+      --cream: #fff8ec;
+      --line: #eee7dc;
+      --shadow: 0 12px 36px rgba(49, 55, 54, .16);
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; }
+    body {
+      overflow: hidden;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+      background: #f3eee5;
+    }
+    .app { display: flex; flex-direction: column; width: 100%; height: 100%; height: 100dvh; }
+    .topbar {
+      z-index: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 82px;
+      padding: 13px clamp(16px, 4vw, 44px);
+      background: var(--cream);
+      border-bottom: 1px solid rgba(84, 73, 52, .08);
+      box-shadow: 0 3px 14px rgba(60, 50, 30, .07);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-icon {
+      display: grid; place-items: center; flex: 0 0 48px; height: 48px;
+      border-radius: 16px; background: #ffe2d8; font-size: 25px;
+      transform: rotate(-4deg);
+    }
+    h1 { margin: 0; font-size: clamp(19px, 3vw, 25px); line-height: 1.25; letter-spacing: .03em; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .top-action {
+      flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+      color: var(--coral-dark); font-size: 13px; font-weight: 700;
+    }
+    .top-action .sparkle { font-size: 18px; }
+    #map { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; background: #e8eee5; }
+    .map-note {
+      position: absolute; z-index: 400; left: 50%; bottom: max(22px, env(safe-area-inset-bottom));
+      max-width: calc(100% - 28px); transform: translateX(-50%);
+      display: flex; align-items: center; gap: 9px; padding: 11px 17px;
+      color: #445258; background: rgba(255,255,255,.96); border: 1px solid rgba(255,255,255,.8);
+      border-radius: 999px; box-shadow: 0 5px 20px rgba(39,53,47,.18);
+      font-size: 13px; font-weight: 700; white-space: nowrap; pointer-events: none;
+    }
+    .map-note span:first-child { font-size: 17px; }
+    .leaflet-container { font: inherit; }
+    .leaflet-control-zoom a { color: #34434a !important; }
+    .leaflet-control-attribution { font-size: 10px !important; }
+    .food-pin {
+      display: grid; place-items: center; width: 42px; height: 42px;
+      border: 3px solid #fff; border-radius: 50% 50% 50% 8px;
+      background: var(--coral); box-shadow: 0 3px 10px rgba(70,54,48,.28);
+      transform: rotate(-45deg);
+    }
+    .food-pin span { font-size: 20px; transform: rotate(45deg); }
+    .food-pin.demo { background: #64b99d; }
+    .leaflet-popup-content-wrapper { border-radius: 18px; box-shadow: var(--shadow); }
+    .leaflet-popup-content { min-width: 205px; margin: 16px 18px; }
+    .popup-card { min-width: 205px; }
+    .popup-photo { display: block; width: 100%; height: 132px; margin: -1px 0 11px; object-fit: cover; border-radius: 12px; background: #f2eee7; }
+    .popup-title { margin: 0 0 10px; font-size: 17px; font-weight: 800; line-height: 1.4; }
+    .popup-row { margin-top: 8px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+    .popup-label { display: inline-block; margin-right: 5px; color: #92918a; font-size: 11px; font-weight: 700; }
+    .demo-badge { display: inline-block; margin-left: 6px; padding: 3px 7px; color: #28775e; background: #e4f5ec; border-radius: 999px; font-size: 10px; vertical-align: 2px; }
+    .popup-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+    .popup-links a { display: inline-block; padding: 6px 9px; border-radius: 999px; color: #47645a; background: #edf5ef; font-size: 11px; font-weight: 700; text-decoration: none; }
+    .popup-links a:hover { background: #deeee2; }
+    .photo-credit { margin-top: 7px; color: #8b908c; font-size: 10px; line-height: 1.45; }
+    .delete-button {
+      width: 100%; margin-top: 13px; padding: 9px 12px; border: 0; border-radius: 10px;
+      color: #a84940; background: #fff0ed; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .delete-button:hover { background: #ffe3de; }
+    .modal-backdrop {
+      position: fixed; z-index: 2000; inset: 0; display: grid; place-items: center;
+      padding: 18px; background: rgba(36, 46, 48, .45); backdrop-filter: blur(4px);
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal {
+      width: min(100%, 440px); max-height: min(92dvh, 700px); overflow: auto;
+      padding: 25px clamp(20px, 5vw, 32px) 24px; background: #fffdf9;
+      border: 1px solid rgba(255,255,255,.8); border-radius: 24px; box-shadow: 0 22px 70px rgba(20,30,30,.28);
+      animation: rise .18s ease-out;
+    }
+    @keyframes rise { from { opacity: 0; transform: translateY(9px) scale(.985); } to { opacity: 1; transform: none; } }
+    .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
+    .modal h2 { margin: 0; font-size: 22px; }
+    .modal-intro { margin: 0 0 20px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .close-button { display: grid; place-items: center; width: 35px; height: 35px; flex: 0 0 auto; border: 0; border-radius: 50%; color: #667176; background: #f1eee8; font-size: 22px; cursor: pointer; }
+    .field { margin-top: 15px; }
+    .field label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 800; }
+    .required { margin-left: 5px; color: var(--coral-dark); font-size: 10px; }
+    .field input, .field textarea {
+      display: block; width: 100%; padding: 12px 13px; border: 1px solid #e5ded3; border-radius: 11px;
+      outline: 0; color: var(--ink); background: #fff; font: inherit; font-size: 15px; transition: border-color .15s, box-shadow .15s;
+    }
+    .field textarea { min-height: 84px; resize: vertical; }
+    .field input:focus, .field textarea:focus { border-color: #f48b77; box-shadow: 0 0 0 3px rgba(255,115,94,.13); }
+    .field input::placeholder, .field textarea::placeholder { color: #aaa9a3; }
+    .form-error { min-height: 20px; margin: 9px 0 0; color: #bf4036; font-size: 12px; }
+    .form-actions { display: flex; gap: 10px; margin-top: 4px; }
+    .form-actions button { flex: 1; min-height: 46px; border: 0; border-radius: 12px; font: inherit; font-weight: 800; cursor: pointer; }
+    .cancel-button { color: #59666b; background: #f0eee8; }
+    .submit-button { color: #fff; background: var(--coral); box-shadow: 0 5px 12px rgba(230,91,73,.23); }
+    .submit-button:hover { background: var(--coral-dark); }
+    .toast {
+      position: fixed; z-index: 2500; top: 100px; left: 50%; transform: translate(-50%, -8px);
+      padding: 11px 16px; color: #fff; background: #334b43; border-radius: 999px;
+      box-shadow: var(--shadow); font-size: 13px; opacity: 0; pointer-events: none; transition: .2s;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 540px) {
+      .topbar { min-height: 74px; padding: 10px 15px; }
+      .brand { gap: 9px; }
+      .brand-icon { flex-basis: 42px; height: 42px; border-radius: 14px; font-size: 22px; }
+      .subtitle { max-width: 250px; font-size: 11px; }
+      .top-action { max-width: 92px; gap: 5px; font-size: 11px; line-height: 1.4; }
+      .top-action .sparkle { font-size: 16px; }
+      .map-note { bottom: max(16px, env(safe-area-inset-bottom)); padding: 10px 14px; font-size: 12px; }
+      .toast { top: 87px; white-space: nowrap; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🍜</div>
+        <div>
+          <h1>国府町グルメマップ</h1>
+          <p class="subtitle">地図をタップして新しいお店を追加できます</p>
+        </div>
+      </div>
+      <div class="top-action"><span class="sparkle" aria-hidden="true">✦</span><span>みんなの<br>お気に入り</span></div>
+    </header>
+    <div id="map" aria-label="鳥取市国府町周辺の地図"></div>
+    <div class="map-note" aria-hidden="true"><span>📍</span><span>地図をタップしてお店を追加</span></div>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-heading">
+        <h2 id="modalTitle">お店を追加しよう</h2>
+        <button class="close-button" id="closeModal" type="button" aria-label="閉じる">×</button>
+      </div>
+      <p class="modal-intro">この場所にお気に入りのお店を登録できます。友達におすすめしたい一品も教えてね！</p>
+      <form id="shopForm" novalidate>
+        <div class="field">
+          <label for="shopName">店名<span class="required">必須</span></label>
+          <input id="shopName" name="name" maxlength="60" placeholder="例：こくふ食堂" required>
+        </div>
+        <div class="field">
+          <label for="shopMenu">おすすめメニュー<span class="required">必須</span></label>
+          <input id="shopMenu" name="menu" maxlength="80" placeholder="例：とり天定食" required>
+        </div>
+        <div class="field">
+          <label for="shopComment">一口コメント<span class="required">必須</span></label>
+          <textarea id="shopComment" name="comment" maxlength="180" placeholder="例：ボリューム満点でおいしい！" required></textarea>
+        </div>
+        <p class="form-error" id="formError" role="alert"></p>
+        <div class="form-actions">
+          <button class="cancel-button" id="cancelModal" type="button">キャンセル</button>
+          <button class="submit-button" type="submit">登録する</button>
+        </div>
+      </form>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    (() => {
+      'use strict';
+      const STORAGE_KEY = 'kokufu-gourmet-map-shops-v1';
+      const featuredShops = [
+        {
+          id: 'kokufu-kirin-cafe', lat: 35.4830904, lng: 134.2603466,
+          name: '麒麟cafe', menu: 'ととちゃんデニッシュ（デニッシュたい焼き）',
+          comment: 'サクサク食感の看板スイーツ。おやつや放課後の寄り道に。',
+          address: '鳥取市国府町奥谷1-218',
+          photo: 'https://kirinicity.com/wp-content/uploads/2025/12/S__3784716-768x1024.jpg',
+          photoAlt: '麒麟cafe公式サイトのデニッシュメニュー写真',
+          site: 'https://kirinicity.com/menu/dessert/', instagram: 'https://www.instagram.com/kirincafe_tottori/',
+          photoCredit: '写真：麒麟cafe公式サイト「ととちゃんデニッシュ」メニュー'
+        },
+        {
+          id: 'kokufu-kurashiki-coffee', lat: 35.4829537, lng: 134.2570771,
+          name: '倉式珈琲店 ナチュラルガーデンマルイ国府店', menu: 'サイフォン珈琲',
+          comment: 'サイフォンで淹れるコーヒーと一緒に、ほっとひと息。',
+          address: '鳥取市国府町新通り3-301-1',
+          photo: 'https://static.saint-marc-hd.com/upload/master/menu/category/279/800_24090219514494496.jpg',
+          photoAlt: '倉式珈琲店公式サイトのサイフォン珈琲メニュー写真',
+          site: 'https://www.saint-marc-hd.com/kurashiki/menu/category/kc-siphon_coffee/', instagram: 'https://www.instagram.com/saint_marc_cafe_official/',
+          photoCredit: '写真：倉式珈琲店公式サイト「サイフォン珈琲」'
+        },
+        {
+          id: 'kokufu-daruma-no-ki', lat: 35.4840319, lng: 134.2613440,
+          name: 'ダルマの木', menu: '美巡鍋（薬膳スープと季節の野菜）',
+          comment: '季節の野菜と漢方食材のお鍋。ランチは事前予約がおすすめです。',
+          address: '鳥取市国府町稲葉丘2-255',
+          photo: 'https://darumanoki.com/wp-content/uploads/2025/08/bijun-edited.webp',
+          photoAlt: 'ダルマの木公式サイトの美巡鍋写真',
+          site: 'https://darumanoki.com/', instagram: 'https://www.instagram.com/tottori_darumanoki/',
+          photoCredit: '写真：ダルマの木公式サイト「美巡鍋」'
+        }
+      ];
+      const map = L.map('map', { zoomControl: true }).setView([35.4750, 134.2800], 14);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+      }).addTo(map);
+
+      const markerLayer = L.layerGroup().addTo(map);
+      const modalBackdrop = document.getElementById('modalBackdrop');
+      const form = document.getElementById('shopForm');
+      const formError = document.getElementById('formError');
+      const toast = document.getElementById('toast');
+      const shopName = document.getElementById('shopName');
+      const markers = new Map();
+      let pendingLocation = null;
+      let toastTimer;
+      let userShops = loadShops();
+
+      function loadShops() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(shop => shop && typeof shop.id === 'string' &&
+            Number.isFinite(shop.lat) && Number.isFinite(shop.lng) &&
+            ['name', 'menu', 'comment'].every(key => typeof shop[key] === 'string'));
+        } catch (error) {
+          console.warn('保存済みのお店データを読み込めませんでした。', error);
+          return [];
+        }
+      }
+      function saveShops() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(userShops));
+          return true;
+        } catch (error) {
+          console.error('お店データを保存できませんでした。', error);
+          showToast('保存できませんでした。ブラウザの設定をご確認ください');
+          return false;
+        }
+      }
+      function addFoodMarker(shop) {
+        const icon = L.divIcon({
+          className: '',
+          html: '<div class="food-pin' + (shop.demo ? ' demo' : '') + '"><span>' + (shop.demo ? '🥢' : '🍴') + '</span></div>',
+          iconSize: [42, 42], iconAnchor: [21, 39], popupAnchor: [0, -35]
+        });
+        const marker = L.marker([shop.lat, shop.lng], { icon, title: shop.name, riseOnHover: true }).addTo(markerLayer);
+        marker.bindPopup(() => makePopup(shop), { maxWidth: 300 });
+        markers.set(shop.id, marker);
+      }
+      function makePopup(shop) {
+        const card = document.createElement('div');
+        card.className = 'popup-card';
+        if (shop.photo) {
+          const photo = document.createElement('img');
+          photo.className = 'popup-photo';
+          photo.src = shop.photo;
+          photo.alt = shop.photoAlt || shop.name + 'の写真';
+          photo.loading = 'lazy';
+          card.appendChild(photo);
+        }
+        const title = document.createElement('h3');
+        title.className = 'popup-title';
+        title.textContent = shop.name;
+        card.appendChild(title);
+        card.appendChild(popupRow('おすすめ', shop.menu));
+        if (shop.address) card.appendChild(popupRow('住所', shop.address));
+        card.appendChild(popupRow('ひとこと', shop.comment));
+        if (shop.site || shop.instagram) {
+          const links = document.createElement('div');
+          links.className = 'popup-links';
+          if (shop.site) links.appendChild(makeSourceLink(shop.site, '公式サイト'));
+          if (shop.instagram) links.appendChild(makeSourceLink(shop.instagram, '公式Instagram'));
+          card.appendChild(links);
+          if (shop.photoCredit) {
+            const credit = document.createElement('div');
+            credit.className = 'photo-credit';
+            credit.textContent = shop.photoCredit;
+            card.appendChild(credit);
+          }
+        }
+        if (!shop.demo) {
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'delete-button';
+          remove.textContent = 'このお店を削除';
+          remove.addEventListener('click', () => deleteShop(shop.id));
+          card.appendChild(remove);
+        }
+        return card;
+      }
+      function makeSourceLink(url, label) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = label;
+        link.setAttribute('aria-label', label + 'を新しいタブで開く');
+        return link;
+      }
+      function popupRow(label, value) {
+        const row = document.createElement('div');
+        row.className = 'popup-row';
+        const labelNode = document.createElement('span');
+        labelNode.className = 'popup-label';
+        labelNode.textContent = label;
+        row.append(labelNode, document.createTextNode(value));
+        return row;
+      }
+      function renderShops() { [...featuredShops, ...userShops].forEach(addFoodMarker); }
+      function openModal(latlng) {
+        pendingLocation = latlng;
+        form.reset();
+        formError.textContent = '';
+        modalBackdrop.hidden = false;
+        document.body.style.overflow = 'hidden';
+        window.setTimeout(() => shopName.focus(), 40);
+      }
+      function closeModal() {
+        modalBackdrop.hidden = true;
+        document.body.style.overflow = '';
+        pendingLocation = null;
+        formError.textContent = '';
+      }
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add('show');
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(() => toast.classList.remove('show'), 2600);
+      }
+      function deleteShop(id) {
+        const previous = userShops;
+        userShops = userShops.filter(shop => shop.id !== id);
+        if (!saveShops()) { userShops = previous; return; }
+        const marker = markers.get(id);
+        if (marker) markerLayer.removeLayer(marker);
+        markers.delete(id);
+        showToast('お店を削除しました');
+      }
+
+      map.on('click', event => openModal(event.latlng));
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const values = new FormData(form);
+        const name = String(values.get('name') || '').trim();
+        const menu = String(values.get('menu') || '').trim();
+        const comment = String(values.get('comment') || '').trim();
+        if (!name || !menu || !comment) {
+          formError.textContent = '店名・おすすめメニュー・一口コメントをすべて入力してください。';
+          return;
+        }
+        if (!pendingLocation) return;
+        const shop = {
+          id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'shop-' + Date.now() + '-' + Math.random().toString(16).slice(2),
+          lat: pendingLocation.lat, lng: pendingLocation.lng, name, menu, comment
+        };
+        userShops.push(shop);
+        if (!saveShops()) { userShops.pop(); return; }
+        addFoodMarker(shop);
+        const marker = markers.get(shop.id);
+        closeModal();
+        marker.openPopup();
+      });
+      document.getElementById('closeModal').addEventListener('click', closeModal);
+      document.getElementById('cancelModal').addEventListener('click', closeModal);
+      modalBackdrop.addEventListener('click', event => { if (event.target === modalBackdrop) closeModal(); });
+      document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modalBackdrop.hidden) closeModal(); });
+      renderShops();
+    })();
+  </script>
+</body>
+</html>
